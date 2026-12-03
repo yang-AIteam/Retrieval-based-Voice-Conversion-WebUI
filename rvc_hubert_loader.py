@@ -55,7 +55,7 @@ class RVCHubert(nn.Module):
     ) -> tuple[torch.Tensor, None]:
         # fairseq padding_mask: True = padded; transformers attention_mask: 1 = real
         if self.normalize_input:
-            # 统计量在 fp32 里算（fp16 平方和会溢出），再转回模型 dtype（RVC is_half=True 时为 fp16）
+            # 統計量は fp32 で計算し（fp16 では二乗和がオーバーフローするため）、その後モデルの dtype に戻す（RVC の is_half=True 時は fp16）
             source = normalize_source(source, padding_mask)
         source = source.to(next(self.model.parameters()).dtype)
         attention_mask = None
