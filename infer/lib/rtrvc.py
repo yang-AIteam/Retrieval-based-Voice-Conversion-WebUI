@@ -97,6 +97,7 @@ class RVC:
 
             if last_rvc is None:
                 from rvc_hubert_loader import load_sensor_hubert
+                print("[sensor] load hubert: loading from rvc_hubert_loader.py")
                 hubert_model = load_sensor_hubert(
                     pth_path="assets/hubert/sensor_hubert_rvc.pth",
                     config_path="assets/hubert/hf_model",
