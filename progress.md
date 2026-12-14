@@ -134,3 +134,8 @@
 - 远程 VC-1-J 已有用户提交的 f17b3c8（`[sensor]` print），本地未提交的同类改动已丢弃，并快进到 f17b3c8。
 - 按用户要求，把 CLAUDE.md 和三个规划文件同步到所有分支（VC-1、VC-1-J、VC-1-K、VC-2、VC-2-handoff-audit、VC-2-mic2mic、main），新增同步脚本 tools/sync_planning_files.sh。
 - 下一步：阶段 1-1。
+
+## 2026-12-14 阶段 1-1 完成（VC-1-J）
+- 读 gui_v1.py（启动、event_handler、set_values、start_vc、start_stream、audio_callback）和 rtrvc.py infer() 的后半部分，整理出调用链，写入 findings.md。
+- 发现 rtrvc.py:453 已打印 HuBERT/index/F0/合成的分段耗时，阶段 3-3 可直接使用。
+- 下一步：阶段 1-2（RVC.__init__ 与 last_rvc 复用）。

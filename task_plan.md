@@ -8,7 +8,7 @@
 解读 gui_v1.py 实时变声中包含 SensorHubert 的处理流程、HuBERT 推理开销和分块机制，用实测数据验证，最后整理成日文文档 docs/jp/realtime_hubert_ja.md。
 
 ### 当前阶段
-阶段 0
+阶段 1（1-1 已完成，下一步 1-2）
 
 ### 阶段 0：准备
 - [x] 0-1 确定范围：gui_v1.py → infer/lib/rtrvc.py → rvc_hubert_loader.py 这条路径
@@ -17,10 +17,10 @@
 - **状态：** complete
 
 ### 阶段 1：整体流程（从启动到每一块音频）
-- [ ] 1-1 画出调用链：`start_vc` 按钮 → `start_vc()` → `RVC.__init__` → 音频流 → `audio_callback` → `rvc.infer()`（gui_v1.py:707-720, 908）
+- [x] 1-1 画出调用链：`start_vc` 按钮 → `start_vc()` → `RVC.__init__` → 音频流 → `audio_callback` → `rvc.infer()`（gui_v1.py:707-720, 908）
 - [ ] 1-2 `RVC.__init__` 的初始化和 `last_rvc` 复用（HuBERT 只在第一次加载，合成器只在 pth 变化时重载，RMVPE/FCPE 沿用）
 - [ ] 1-3 GUI 改参数时的热更新（gui_v1.py:620-631：key、formant、index_rate 等）
-- **状态：** pending
+- **状态：** in_progress
 
 ### 阶段 2：HuBERT 特征提取（本次改动的重点）
 - [ ] 2-1 逐行读 `infer()` 里的 HuBERT 部分（rtrvc.py:345〜）
