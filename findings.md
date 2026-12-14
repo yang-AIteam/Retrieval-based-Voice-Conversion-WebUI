@@ -178,3 +178,13 @@
 - HuBERT 计算开销（理论，待 3-5 实测）：16kHz、总步长 320 → 50fps；v2 要算完 12 层 Transformer。注意力 O(T²)，CNN/FFN O(T)。窗口只有几秒时 T 约 100〜200，注意力不一定是主要开销。块右边缘缺少未来上下文（3-6 确认）。
 - 设备与 is_half（configs/config.py）：CUDA "cuda:0"、XPU "xpu:0" 按设置；MPS "mps"、CPU "cpu"、DirectML（torch_directml.device 对象）强制 is_half=False。所以 rtrvc.py 不加 `str()` 比较目前没有实际影响（torch 2.12 里 `torch.device('cpu') in ('cpu','mps')` 为 False）。
 - 其他：api_231006.py 调 `infer()` 的参数和现在的 rvc_for_realtime.py 对不上；e5ed9fc 删除了 logs/mute/。
+
+## 2026-12-14 阶段 1-1：gui_v1.py 调用链（VC-1-J）
+- 启动：`gui = GUI()`（gui_v1.py:1070）→ `__init__` → `update_devices()` → `launcher()` 建窗口 → `event_handler()`（gui_v1.py:532）进入事件循环。import 时（`__main__` 里）就启动了 n_cpu 个 Harvest 子进程（gui_v1.py:106-112），只有选 harvest 时才用到。
+- 开始：「开始音频转换」按钮 key=`start_vc`（gui_v1.py:509）→ `event == "start_vc" and not flag_vc`（gui_v1.py:563）→ `set_values()`（655，检查 pth/index 路径并写入 gui_config）→ `start_vc()`（707）→ 保存 configs/inuse/config.json，计算显示用的算法延迟（605）。
+- `start_vc()`：`RVC(...)`（709，传入 `self.rvc` 作为 last_rvc）→ 按采样率计算各帧长 → 分配 input_wav / input_wav_res / sola_buffer 等缓冲 → 建 Resample(→16k) 与 resampler2(tgt_sr→设备采样率) → `start_stream()`（818）→ `sd.Stream(callback=audio_callback, blocksize=block_frame)`（829）。
+- 每一块：PortAudio 的音频线程调用 `audio_callback`（848）：转单声道 → 阈值静音 → input_wav 左移一块并写入新数据（871）→ 降噪/重采样到 16k → `self.rvc.infer(input_wav_res, block_frame_16k, skip_head, return_length, f0method)`（908）→ 输出降噪 → 音量包络混合 → SOLA 对齐与交叉淡化（964）→ 写 outdata（998）。
+- `rvc.infer()` 内部顺序：HuBERT（t1→t2）→ index（t2→t3）→ F0（t3→t4）→ net_g.infer（t4→t5），并已经打印 `Spent time: fea/index/f0/model`（rtrvc.py:453）；audio_callback 打印 `Infer time`（gui_v1.py:1008）。所以阶段 3-3 的分段计时只需看日志。
+- 停止：`stop_vc` 按钮或任何不支持热更新的事件 → `stop_stream()`（651，stream.abort/close，flag_vc=False）。RVC 实例保留，下次 start_vc 时作为 last_rvc 复用。关闭窗口时 stop_stream 后 exit()。
+- 线程：GUI 事件循环在主线程；audio_callback 在 sounddevice 的回调线程，必须在一块的时间（默认 0.25s）内结束，否则会断音。回调里还直接更新窗口的 infer_time。
+- 默认参数下的长度（40k 模型、sr_model：samplerate=40000、zc=400）：block_frame=10000（0.25s），extra_frame=100000（2.5s），crossfade_frame=2000，sola_buffer_frame=1600，sola_search_frame=400。input_wav=112400（2.81s），input_wav_res=44960（16k 下 2.81s）→ HuBERT 约 140 帧（50fps）。skip_head=250、return_length=30（单位 10ms）。即每 0.25s 新数据都要让 HuBERT 重算 2.81s 窗口（新数据约占 9%），与阶段 2-5 相关。
