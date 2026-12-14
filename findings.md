@@ -163,3 +163,18 @@
   → 超过约 6.75s 的配对录音全部不参与训练，每个 epoch 的 step 大幅减少 → "快"。
 - 另外：数据本身少（runbook 约 126 对）、runbook 用 -c 1（数据缓存到 GPU）也会加速。
 - 风险：被丢掉的数据也导致音色学习不足，可能是 VC-2 音色差的又一原因。需要在训练机上统计 0_gt_wavs 时长分布确认。
+
+## 2026-12-14 HuBERT 实时处理解读（VC-1-J，gui_v1.py）
+- 调用关系：gui_v1.py 用 infer/lib/rtrvc.py（gui_v1.py:93 以 `rvc_for_realtime` 的名字 import）。tools/rvc_for_realtime.py 只给 API 版用，是 rtrvc.py 的旧版本，没有 formant。infer/modules/vc/utils.py 的 `load_hubert` 只给 WebUI/CLI 用，gui_v1.py 不会调用。
+- 流程：`start_vc` 按钮（gui_v1.py:563）→ `start_vc()`（gui_v1.py:707-720）→ `RVC(..., self.rvc if hasattr(self, "rvc") else None)`；`audio_callback` → `self.rvc.infer()`（gui_v1.py:908）；热更新在 gui_v1.py:620-631。
+- SensorHubert 加载（rtrvc.py:98-110）：只在 `last_rvc is None`（第一次 start_vc）时调用 `load_sensor_hubert()`，之后复用 `last_rvc.model`。`self.is_half and self.device not in ("cpu", "mps")` 时 `.half()`。`[sensor]` print 已由 f17b3c8 提交。
+- `infer()` 的 HuBERT 部分（rtrvc.py:345〜）：
+  - 每一块都把整个 `input_wav`（extra + crossfade + sola + block）`.view(1, -1)` 送进 extract_features，整窗重算，没有缓存（双向注意力，也无法增量计算）。
+  - is_half 时输入是 `input_wav.half()`，但 loader 的 normalize_input 可能 `.float()`（dtype 问题，见阶段 5-2）。
+  - `padding_mask` 全为 False；`output_layer` v1=9、v2=12；v1 会调用 `final_proj`，RVCHubert 没有。
+  - 复制最后一帧补 1 帧：`torch.cat((feats, feats[:, -1:, :]), 1)`。
+  - index 检索只对 `skip_head // 2` 之后的帧做。
+  - 已有 `t1` / `t2` 计时代码，阶段 3-3 可直接使用。
+- HuBERT 计算开销（理论，待 3-5 实测）：16kHz、总步长 320 → 50fps；v2 要算完 12 层 Transformer。注意力 O(T²)，CNN/FFN O(T)。窗口只有几秒时 T 约 100〜200，注意力不一定是主要开销。块右边缘缺少未来上下文（3-6 确认）。
+- 设备与 is_half（configs/config.py）：CUDA "cuda:0"、XPU "xpu:0" 按设置；MPS "mps"、CPU "cpu"、DirectML（torch_directml.device 对象）强制 is_half=False。所以 rtrvc.py 不加 `str()` 比较目前没有实际影响（torch 2.12 里 `torch.device('cpu') in ('cpu','mps')` 为 False）。
+- 其他：api_231006.py 调 `infer()` 的参数和现在的 rvc_for_realtime.py 对不上；e5ed9fc 删除了 logs/mute/。

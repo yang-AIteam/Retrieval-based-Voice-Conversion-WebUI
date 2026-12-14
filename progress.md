@@ -126,3 +126,11 @@
 - 用户要交给公司的是 VC-1-J，只要最低可运行文件、不带 git 历史。用 `git archive origin/VC-1-J -- <路径>` 导出 49 个文件。
 - 去掉：训练/预处理脚本、ONNX 导出（懒加载）、ipex（try 保护）、实时 GUI/API、其他语言包、docs、logs/mute。uvr5 相关 py 保留，因 infer-web.py 启动时就 import。权重仍需另给。
 - 验证：干净目录中用替身替换第三方库，infer-web.py 能跑到文件末尾，全部 py 语法解析通过；唯一缺失为 FAQ 页的 docs/en/faq_en.md（已被 try/except 捕获，页面显示报错）。未用真实依赖和模型实跑推理。
+
+## 2026-12-14 HuBERT 实时处理解读：制定计划（VC-1-J）
+- 和用户一起制定任务清单：范围限定为 gui_v1.py，顺序为 HuBERT → 实测 → 分块缓冲，并加入 HuBERT 推理开销（双向注意力）的项目 2-5 / 3-5 / 3-6。
+- 读 rtrvc.py `infer()`（345〜380 行），确认每一块都把整个窗口送进 HuBERT。
+- 一开始在 VC-1-J 新建了规划文件，后来发现 VC-1-K 已有，改为以 VC-1-K 最新版（51deede）为基础合并。
+- 远程 VC-1-J 已有用户提交的 f17b3c8（`[sensor]` print），本地未提交的同类改动已丢弃，并快进到 f17b3c8。
+- 按用户要求，把 CLAUDE.md 和三个规划文件同步到所有分支（VC-1、VC-1-J、VC-1-K、VC-2、VC-2-handoff-audit、VC-2-mic2mic、main），新增同步脚本 tools/sync_planning_files.sh。
+- 下一步：阶段 1-1。
