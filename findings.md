@@ -195,3 +195,8 @@
 - 公式没算输入侧延迟 `stream.latency[0]`，实际延迟会比显示值更大。
 - `sd.Stream` 没有传 `latency` 参数，用 sounddevice 默认的 'high'；MME、VoiceMeeter 这类虚拟设备的输出延迟可能很大。仓库的 configs/config.json 正是 MME + VoiceMeeter、block_time=0.15、crossfade=0.08。
 - 用户实测例：infer_time=72ms、算法延迟=1000ms → 按上述设置，声卡输出延迟约 1000-240=760ms，推测主因在声卡/hostapi（待确认实际的 block_time 和 stream.latency）。
+
+## 2026-12-14 block_time 设成和推理时间一样会怎样（VC-1-J，分析，未实测）
+- GUI 范围：block_time 0.02〜1.5s、crossfade 0.01〜0.15s、extra_time 0.05〜5.0s（gui_v1.py:425-473）。
+- 推理时间主要由窗口长度（extra + block + crossfade + sola_search）决定，block 从 0.25 缩到 0.07 时窗口只从约 2.81s 变到约 2.63s，HuBERT 耗时几乎不变 → 每次仍约 70ms，但调用频率变成 3.5 倍，余量为 0，任何抖动都会断音。
+- 建议：推理时间控制在 block_time 的 50〜70% 以内；要缩短 block_time，应先缩短 extra_time 来减少推理时间（阶段 3-5 实测）。
