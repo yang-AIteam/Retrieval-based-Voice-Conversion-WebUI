@@ -188,3 +188,10 @@
 - 停止：`stop_vc` 按钮或任何不支持热更新的事件 → `stop_stream()`（651，stream.abort/close，flag_vc=False）。RVC 实例保留，下次 start_vc 时作为 last_rvc 复用。关闭窗口时 stop_stream 后 exit()。
 - 线程：GUI 事件循环在主线程；audio_callback 在 sounddevice 的回调线程，必须在一块的时间（默认 0.25s）内结束，否则会断音。回调里还直接更新窗口的 infer_time。
 - 默认参数下的长度（40k 模型、sr_model：samplerate=40000、zc=400）：block_frame=10000（0.25s），extra_frame=100000（2.5s），crossfade_frame=2000，sola_buffer_frame=1600，sola_search_frame=400。input_wav=112400（2.81s），input_wav_res=44960（16k 下 2.81s）→ HuBERT 约 140 帧（50fps）。skip_head=250、return_length=30（单位 10ms）。即每 0.25s 新数据都要让 HuBERT 重算 2.81s 窗口（新数据约占 9%），与阶段 2-5 相关。
+
+## 2026-12-14 GUI「算法延迟」的构成（VC-1-J，gui_v1.py:604-614）
+- 公式：`stream.latency[-1]`（声卡输出延迟）+ `block_time` + `crossfade_length` + 0.01（勾输入降噪时再加 min(crossfade, 0.04)）。只在点开始时算一次，只显示在界面，不写 config.json。
+- 推理时间（infer_time）不在公式里，HuBERT 再慢也不会让这个数变大；推理时间只决定会不会断音（超过 block_time 就断）。
+- 公式没算输入侧延迟 `stream.latency[0]`，实际延迟会比显示值更大。
+- `sd.Stream` 没有传 `latency` 参数，用 sounddevice 默认的 'high'；MME、VoiceMeeter 这类虚拟设备的输出延迟可能很大。仓库的 configs/config.json 正是 MME + VoiceMeeter、block_time=0.15、crossfade=0.08。
+- 用户实测例：infer_time=72ms、算法延迟=1000ms → 按上述设置，声卡输出延迟约 1000-240=760ms，推测主因在声卡/hostapi（待确认实际的 block_time 和 stream.latency）。
