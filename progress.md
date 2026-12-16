@@ -139,3 +139,6 @@
 - 读 gui_v1.py（启动、event_handler、set_values、start_vc、start_stream、audio_callback）和 rtrvc.py infer() 的后半部分，整理出调用链，写入 findings.md。
 - 发现 rtrvc.py:453 已打印 HuBERT/index/F0/合成的分段耗时，阶段 3-3 可直接使用。
 - 下一步：阶段 1-2（RVC.__init__ 与 last_rvc 复用）。
+
+## 2026-12-16（分支 VC-1-J）
+- 回答「算法延迟与 HuBERT 推理延迟是否有关」：无直接关系，有间接关系（推理时间限制 block_time 的下限）。结论写入 findings.md。
