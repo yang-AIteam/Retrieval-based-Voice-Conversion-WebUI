@@ -228,3 +228,11 @@
 - 只升级系统 CUDA Toolkit：pip 版 torch 不用它，主流程无影响；但 onnxruntime-gpu（CUDA 12 版）依赖系统的 libcudart.so.12 / cuDNN 9，系统只剩 CUDA 13 时会找不到库，退回 CPU。用到的地方：UVR5 的 mdxnet.py、ONNX 推理 onnx_inference.py；实时变声主流程（gui_v1.py → rtrvc.py）不用 onnxruntime-gpu（rmvpe.py 的 onnx 分支只在 DML 时用）。
 - 想让 torch 本身用 CUDA 13：torch 2.8.0 没有 cu13 wheel，必须升级 torch（cu130 从 torch 2.9 开始提供）。风险：sensor_hubert_rvc.pth 用严格 load_state_dict，pos_conv weight_norm 键名可能随 torch/transformers 版本变化；fairseq 0.12.2 与新 torch 的兼容性需重新确认。
 - 硬件：CUDA 13 不再支持 Maxwell/Pascal/Volta（sm_50〜sm_70），这些显卡只能停留在 CUDA 12.x。
+
+## 2026-12-16 现行 RVC 中 HuBERT 能看到的未来长度（VC-1-J，读代码，默认参数，未实测）
+- 默认：block 250ms、crossfade 50ms → sola_buffer=min(50,40)=40ms、sola_search=10ms、extra 2.5s。HuBERT 输入 = input_wav_res 整个窗口 = extra+crossfade+sola_search+block = 2.81s，窗口右端就是「现在」（最新采样，gui_v1.py:761-766, 897-912），没有额外的未来。
+- 返回区间：skip_head=extra 起 return_length=block+sola_buffer+sola_search=300ms → 相对窗口右端为 [-310, -10]ms。SOLA 后 infer_wav[sola_offset:]，实际播放 infer_wav[:block] → 对应 [-310+off, -60+off]ms，off∈[0,10]ms。
+- 因此每个播放采样的前瞻：block 开头约 300〜310ms，线性下降到 block 末尾约 50〜60ms。交叉淡化开头 40ms 混入上一块的尾部（上一块 [-60,-20]ms，前瞻 60→20ms），淡出权重从 1 降到 0。
+- 一般式：最小前瞻 = crossfade + sola_search − sola_offset，与 block_time 无关；最大前瞻 = 最小 + block_time。想增加最小前瞻只能加大 crossfade_length（延迟同步增加）。
+- 帧级核对：2.81s=44960 样本 → HuBERT 140 帧(+复制 1 帧)，最后播放的约是第 137 帧，中心 2752.5ms，距窗口右端约 57.5ms，与上面一致。
+- 对照用户提供的 SensorHuBERT 前瞻-精度曲线（12.5ms 0.763 / 32.5ms 0.815 / 212ms 0.949 / 412ms 0.975 …）：最差帧约 60ms 落在 0.815〜0.949 之间的陡峭区（线性插值约 0.835），最好帧约 310ms 约 0.96。
