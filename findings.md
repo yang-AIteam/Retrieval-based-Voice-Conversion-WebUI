@@ -211,3 +211,12 @@
 - 补充（2026-12-16）：GUI 显示的 infer_time 不是 HuBERT 单独的时间，而是整个 audio_callback 的耗时（gui_v1.py:855 start_time → 1006 total_time），包括 GUI 侧的单声道化、降噪、重采样、RMS 混合、SOLA，以及 rvc.infer 内的 HuBERT、index、F0、net_g。HuBERT 单独的时间要看 rtrvc.py:453 日志中的 fea。
 - 补充（2026-12-16，连续两块的时序分析）：第 N 次回调在 block 结束时（t=250ms）执行，写出的 outdata 对应输入约 [-60, 190]ms（block 末尾 crossfade+SOLA 共 60ms 留到下一块），在 t=250+出力延迟 时开始播放。因此每个采样点的延迟都约等于 block_time + crossfade + SOLA + 出力延迟（SOLA 的偏移在 0〜10ms 浮动），算法延迟是每个采样点都相同的固定值，不是最坏值。推理（72ms）在等待出力缓冲期间完成，不影响播放时刻。
 - 补充（2026-12-16，为什么公式不算 RVC 的转换时间）：「算法延迟」指算法结构上必须等待的数据量（block + crossfade + SOLA），与机器快慢无关；转换计算的时间不是另加在后面，而是和出力缓冲的排队时间重叠。PortAudio 回调模式下，outdata 的播放时刻（outputBufferDacTime）由缓冲长度决定，回调算 10ms 还是 200ms，播放时刻都一样，所以转换时间已经被包含在约 1000ms 之内。GUI 另外显示 infer_time，只用来检查是否小于 block_time。公式真正漏掉的是输入延迟 stream.latency[0]，所以实际延迟会比显示值再多一点。
+
+## 2026-12-16 一次 audio_callback 内的完整处理顺序（VC-1-J，读代码）
+- GUI 侧前处理（gui_v1.py:855-905）：单声道化 → 响应阈值门限（threhold > -60 时，按 zc 帧算 RMS，低于阈值的帧置 0）→ input_wav 左移一个 block 并写入新数据 → 输入降噪（可选，TorchGate + 淡入淡出）→ 重采样到 16k，写入 input_wav_res。
+- rvc.infer（rtrvc.py:345-459，按顺序串行执行，不并行）：
+  1. fea：HuBERT extract_features（v1 取第 9 层再 final_proj，v2 取第 12 层），末尾复制一帧。
+  2. index：只对 skip_head//2 之后的帧做 faiss k=8 检索，按距离平方倒数加权，再按 index_rate 和原特征混合。
+  3. f0：只对 input_wav 最后 block_frame_16k+800 样本（rmvpe 时对齐到 5120 倍数）提取 F0，结果滚动写入 cache_pitch / cache_pitchf（共振峰偏移时乘 return_length2/return_length）。
+  4. model：特征 2 倍插值（50Hz→100Hz）并截到 p_len → net_g.infer（models.py:746）：说话人嵌入 emb_g → enc_p（音素特征+粗 F0）→ 采样 z_p → flow 反向 → 只截取 skip_head 起 return_length 帧 → dec（NSF-HiFiGAN，用 F0 生成波形）→ 共振峰偏移时再重采样。
+- GUI 侧后处理（gui_v1.py:906-1001）：模型采样率≠设备采样率时 resampler2 → 输出降噪（可选）→ RMS 音量包络混合（rms_mix_rate<1 时）→ SOLA：conv1d 求归一化互相关找 sola_offset → 交叉淡化（或 phase vocoder）→ 保存下一块用的 sola_buffer → 复制到各声道、转 CPU numpy 写入 outdata。
