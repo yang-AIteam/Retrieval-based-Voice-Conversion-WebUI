@@ -210,3 +210,4 @@
 - 超过 block_time 时不会让延迟慢慢累积，而是声卡输出欠载（断音、杂音）、输入溢出（丢数据）。
 - 补充（2026-12-16）：GUI 显示的 infer_time 不是 HuBERT 单独的时间，而是整个 audio_callback 的耗时（gui_v1.py:855 start_time → 1006 total_time），包括 GUI 侧的单声道化、降噪、重采样、RMS 混合、SOLA，以及 rvc.infer 内的 HuBERT、index、F0、net_g。HuBERT 单独的时间要看 rtrvc.py:453 日志中的 fea。
 - 补充（2026-12-16，连续两块的时序分析）：第 N 次回调在 block 结束时（t=250ms）执行，写出的 outdata 对应输入约 [-60, 190]ms（block 末尾 crossfade+SOLA 共 60ms 留到下一块），在 t=250+出力延迟 时开始播放。因此每个采样点的延迟都约等于 block_time + crossfade + SOLA + 出力延迟（SOLA 的偏移在 0〜10ms 浮动），算法延迟是每个采样点都相同的固定值，不是最坏值。推理（72ms）在等待出力缓冲期间完成，不影响播放时刻。
+- 补充（2026-12-16，为什么公式不算 RVC 的转换时间）：「算法延迟」指算法结构上必须等待的数据量（block + crossfade + SOLA），与机器快慢无关；转换计算的时间不是另加在后面，而是和出力缓冲的排队时间重叠。PortAudio 回调模式下，outdata 的播放时刻（outputBufferDacTime）由缓冲长度决定，回调算 10ms 还是 200ms，播放时刻都一样，所以转换时间已经被包含在约 1000ms 之内。GUI 另外显示 infer_time，只用来检查是否小于 block_time。公式真正漏掉的是输入延迟 stream.latency[0]，所以实际延迟会比显示值再多一点。
