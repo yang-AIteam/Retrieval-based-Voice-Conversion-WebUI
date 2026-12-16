@@ -220,3 +220,4 @@
   3. f0：只对 input_wav 最后 block_frame_16k+800 样本（rmvpe 时对齐到 5120 倍数）提取 F0，结果滚动写入 cache_pitch / cache_pitchf（共振峰偏移时乘 return_length2/return_length）。
   4. model：特征 2 倍插值（50Hz→100Hz）并截到 p_len → net_g.infer（models.py:746）：说话人嵌入 emb_g → enc_p（音素特征+粗 F0）→ 采样 z_p → flow 反向 → 只截取 skip_head 起 return_length 帧 → dec（NSF-HiFiGAN，用 F0 生成波形）→ 共振峰偏移时再重采样。
 - GUI 侧后处理（gui_v1.py:906-1001）：模型采样率≠设备采样率时 resampler2 → 输出降噪（可选）→ RMS 音量包络混合（rms_mix_rate<1 时）→ SOLA：conv1d 求归一化互相关找 sola_offset → 交叉淡化（或 phase vocoder）→ 保存下一块用的 sola_buffer → 复制到各声道、转 CPU numpy 写入 outdata。
+- 补充（2026-12-16，net_g 内部，40k 模型默认值，10ms 帧）：p_len≈281 帧（2.81s）；skip_head=250，return_length=30（block+sola_buffer+sola_search）。enc_p 对全部 281 帧做 Transformer（双向注意力），之后切掉前 flow_head=226 帧；flow 反向只处理 55 帧；再从 dec_head=24 起截 30 帧送入 dec。dec（GeneratorNSF）：m_source 用 F0 生成正弦谐波源 → conv_pre + cond(g) → 4 级上采样 ×10×10×2×2（每级 leaky_relu → 转置卷积 → 加 noise_conv(谐波源) → ResBlock 平均）→ conv_post → tanh，输出 30×400=12000 样本（0.3s）。
