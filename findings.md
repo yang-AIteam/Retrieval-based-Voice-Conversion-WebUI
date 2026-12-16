@@ -208,3 +208,4 @@
   2. 公式里的 block_time 本身就是「留给处理的时间」：一块凑齐后才开始推理，结果最晚在下一块之前交给声卡，推理时间被包在 block_time 里，不再额外加。
 - extra_time（HuBERT 的左侧上下文，默认 2.5s）只是过去的数据，不增加延迟，但会让推理变慢，从而间接限制 block_time。
 - 超过 block_time 时不会让延迟慢慢累积，而是声卡输出欠载（断音、杂音）、输入溢出（丢数据）。
+- 补充（2026-12-16）：GUI 显示的 infer_time 不是 HuBERT 单独的时间，而是整个 audio_callback 的耗时（gui_v1.py:855 start_time → 1006 total_time），包括 GUI 侧的单声道化、降噪、重采样、RMS 混合、SOLA，以及 rvc.infer 内的 HuBERT、index、F0、net_g。HuBERT 单独的时间要看 rtrvc.py:453 日志中的 fea。
